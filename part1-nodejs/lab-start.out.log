@@ -1,0 +1,12 @@
+Lab 04 Part I is starting.
+Open http://127.0.0.1:8000 in a browser.
+[LB] [LB] listening on http://127.0.0.1:8000
+[A] [A] listening on http://127.0.0.1:8001
+[B] [B] listening on http://127.0.0.1:8002
+[B] [B] inbound peer connected from ::ffff:127.0.0.1
+[A] [A] inbound peer connected from ::ffff:127.0.0.1
+[A] [A] connected to peer http://127.0.0.1:8002
+[B] [B] connected to peer http://127.0.0.1:8001
+[B] [B] disconnected from peer http://127.0.0.1:8001
+[A] [A] inbound peer connected from ::ffff:127.0.0.1
+[B] [B] connected to peer http://127.0.0.1:8001

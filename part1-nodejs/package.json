@@ -1,0 +1,19 @@
+{
+  "name": "lab04-distributed-chat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lab 04 Part I: two Socket.IO servers with load balancing and fault tolerance",
+  "main": "server.js",
+  "scripts": {
+    "start": "node start-all.js",
+    "start:a": "set SERVER_NAME=A&& set PORT=8001&& set PEER_URL=http://127.0.0.1:8002&& node server.js",
+    "start:b": "set SERVER_NAME=B&& set PORT=8002&& set PEER_URL=http://127.0.0.1:8001&& node server.js",
+    "start:balancer": "node load-balancer.js",
+    "demo": "node demo-clients.js",
+    "check": "node --check server.js && node --check load-balancer.js && node --check demo-clients.js && node --check start-all.js"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1"
+  }
+}

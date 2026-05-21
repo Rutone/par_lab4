@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lab 04 Distributed Chat</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Arial, Helvetica, sans-serif;
+        background: #f4f6f8;
+        color: #17202a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+
+      main {
+        width: min(920px, 100%);
+        background: #ffffff;
+        border: 1px solid #d9e0e7;
+        border-radius: 8px;
+        box-shadow: 0 12px 36px rgba(23, 32, 42, 0.08);
+        overflow: hidden;
+      }
+
+      header,
+      section {
+        padding: 18px 20px;
+      }
+
+      header {
+        border-bottom: 1px solid #d9e0e7;
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        align-items: center;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 20px;
+      }
+
+      .status {
+        min-width: 220px;
+        text-align: right;
+        font-size: 14px;
+        color: #4f5d6b;
+      }
+
+      .controls {
+        display: grid;
+        grid-template-columns: minmax(130px, 180px) 1fr auto;
+        gap: 10px;
+        border-bottom: 1px solid #d9e0e7;
+      }
+
+      input,
+      button {
+        height: 40px;
+        border-radius: 6px;
+        font-size: 14px;
+      }
+
+      input {
+        border: 1px solid #b9c4cf;
+        padding: 0 12px;
+      }
+
+      button {
+        border: 1px solid #1769aa;
+        background: #1769aa;
+        color: white;
+        padding: 0 16px;
+        cursor: pointer;
+      }
+
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 240px;
+        gap: 0;
+      }
+
+      .messages {
+        min-height: 420px;
+        max-height: 420px;
+        overflow-y: auto;
+        border-right: 1px solid #d9e0e7;
+        background: #fbfcfd;
+      }
+
+      .message {
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        border: 1px solid #d9e0e7;
+        border-radius: 8px;
+        background: white;
+      }
+
+      .message small {
+        display: block;
+        color: #65717f;
+        margin-bottom: 4px;
+      }
+
+      aside {
+        padding: 16px;
+        background: #ffffff;
+      }
+
+      aside h2 {
+        margin: 0 0 10px;
+        font-size: 14px;
+        color: #4f5d6b;
+      }
+
+      ul {
+        margin: 0;
+        padding-left: 18px;
+      }
+
+      @media (max-width: 720px) {
+        header,
+        .controls {
+          grid-template-columns: 1fr;
+          display: grid;
+        }
+
+        header {
+          align-items: start;
+        }
+
+        .status {
+          text-align: left;
+        }
+
+        .grid {
+          grid-template-columns: 1fr;
+        }
+
+        .messages {
+          border-right: 0;
+          border-bottom: 1px solid #d9e0e7;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Lab 04 Distributed Chat</h1>
+        <div class="status" id="status">Disconnected</div>
+      </header>
+
+      <section class="controls">
+        <input id="clientId" placeholder="Client ID, e.g. 1" value="1">
+        <input id="messageText" placeholder="Message" disabled>
+        <button id="sendButton" disabled>Send</button>
+      </section>
+
+      <div class="grid">
+        <section class="messages" id="messages"></section>
+        <aside>
+          <h2>Connected clients on this server</h2>
+          <ul id="clients"></ul>
+        </aside>
+      </div>
+    </main>
+
+    <script>
+      const statusEl = document.getElementById("status");
+      const clientIdEl = document.getElementById("clientId");
+      const messageTextEl = document.getElementById("messageText");
+      const sendButton = document.getElementById("sendButton");
+      const messagesEl = document.getElementById("messages");
+      const clientsEl = document.getElementById("clients");
+
+      let socket;
+
+      function addMessage(message) {
+        const item = document.createElement("div");
+        item.className = "message";
+        item.innerHTML = `
+          <small>${message.createdAt || ""} | from ${message.from} | origin ${message.originServer} | delivered by ${message.deliveredBy}</small>
+          <div></div>
+        `;
+        item.querySelector("div").textContent = message.text;
+        messagesEl.appendChild(item);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+
+      function loadScript(src) {
+        return new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = src;
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+      }
+
+      async function connect() {
+        const clientId = clientIdEl.value.trim();
+        if (!clientId) {
+          statusEl.textContent = "Enter a client ID";
+          return;
+        }
+
+        const assignResponse = await fetch(`/assign?clientId=${encodeURIComponent(clientId)}`);
+        const assignment = await assignResponse.json();
+        if (!assignResponse.ok) {
+          statusEl.textContent = assignment.error || "No server available";
+          return;
+        }
+
+        if (!window.io) {
+          await loadScript(`${assignment.selected.url}/socket.io/socket.io.js`);
+        }
+
+        socket = io(assignment.selected.url, {
+          auth: { clientId }
+        });
+
+        socket.on("connect", () => {
+          const suffix = assignment.failover ? " failover" : "";
+          statusEl.textContent = `Connected to Server ${assignment.selected.name}${suffix}`;
+          messageTextEl.disabled = false;
+          sendButton.disabled = false;
+        });
+
+        socket.on("server-assigned", (payload) => {
+          statusEl.textContent = `Connected to Server ${payload.server} on port ${payload.port}`;
+        });
+
+        socket.on("chat-message", addMessage);
+
+        socket.on("client-list", (payload) => {
+          clientsEl.innerHTML = "";
+          payload.clients.forEach((client) => {
+            const li = document.createElement("li");
+            li.textContent = client;
+            clientsEl.appendChild(li);
+          });
+        });
+
+        socket.on("disconnect", () => {
+          statusEl.textContent = "Disconnected";
+          messageTextEl.disabled = true;
+          sendButton.disabled = true;
+        });
+      }
+
+      sendButton.addEventListener("click", () => {
+        const text = messageTextEl.value.trim();
+        if (!text || !socket) {
+          return;
+        }
+        socket.emit("chat-message", { text });
+        messageTextEl.value = "";
+      });
+
+      messageTextEl.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          sendButton.click();
+        }
+      });
+
+      clientIdEl.addEventListener("change", () => {
+        if (socket) {
+          socket.disconnect();
+        }
+        connect();
+      });
+
+      connect();
+    </script>
+  </body>
+</html>
